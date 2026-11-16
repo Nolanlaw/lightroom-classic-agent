@@ -1,0 +1,5 @@
+numpy
+Pillow
+opencv-python
+tifffile
+# Optional eye landmarks: mediapipe

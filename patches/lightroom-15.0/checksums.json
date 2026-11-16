@@ -1,0 +1,27 @@
+{
+  "upstreamVersion": "0.27.0",
+  "files": {
+    "GuardedMaskWrite.lua": {
+      "before": "3baeca1354363e12b43d66c72407c6b94d7681d0f87b0f87d9183802987067e4",
+      "after": "4994592efa57b00cadc5565a237081b0d5e752e3c9ae11cdaaf8205871c2ab55"
+    },
+    "HandlerBrushMasks.lua": {
+      "before": "87eec75da17e6871aec3d8f7f4c3dfc6a11941c50ea687551d3a51d711360a46",
+      "after": "86c6d881547e1765da480155a1ebee536fcc656c20072e6df551e09005367935"
+    },
+    "HandlerAiMasks.lua": {
+      "before": "d5ff1ffd2b265e3e66fb6a2ef3e77f1e789faa38126458e002436e22897368a2",
+      "after": "7e35953037218aa93a7bc236f91573b7e9d1cec61af20635e6d05b913d1d19b0"
+    },
+    "HandlerDevelop.lua": {
+      "before": "b1137d32127ea1ed36fbb95fbe95d61d072744905d57903ffda4c4b8e04d5ef2",
+      "after": "fc502ef350e2c141c141595dc75a4bdfe325d35af3057af460facee5ee02ef20"
+    }
+  },
+  "server": {
+    "before": "be66fd0d72a3af9ab6a2e7e3aacc8e1990871dcd7cd405cbcc6e7290cda5143c",
+    "after": "c58453f328f3e06e26227319db336e5be51892c081be313697f59d4449375424",
+    "replace": "    create_mask: LONG_RUNNING_TIMEOUT_MS,\n",
+    "with": "    create_mask: LONG_RUNNING_TIMEOUT_MS,\n    create_brush_mask: LONG_RUNNING_TIMEOUT_MS,\n"
+  }
+}
