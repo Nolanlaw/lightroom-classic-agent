@@ -24,7 +24,7 @@ function plainFile(path) {
   return readFileSync(path);
 }
 
-function extent(target) {
+function extent(target, allowExternal = false) {
   const dir = resolve(target);
   if (!lstatSync(dir).isDirectory() || !/\.lrplugin$/i.test(dir)) {
     throw new Error('Supply a workspace .lrplugin copy');
@@ -32,7 +32,7 @@ function extent(target) {
   const canonical = realpathSync(dir);
   const rel = relative(root, canonical);
   const first = rel.split(sep)[0].toLowerCase();
-  if (!rel || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel) || protectedRoots.has(first)) {
+  if (!allowExternal && (!rel || rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel) || protectedRoots.has(first))) {
     throw new Error('The installer only updates a plugin copy within the writable workspace');
   }
   if (!lstatSync(join(canonical, 'Info.lua')).isFile()) throw new Error('The plugin copy has no Info.lua');
@@ -94,8 +94,8 @@ function installedState(paths) {
   return { record, original };
 }
 
-function run(mode, target) {
-  const paths = extent(target);
+function run(mode, target, allowExternal = false) {
+  const paths = extent(target, allowExternal);
   if (mode === '--dry-run' || mode === '--install') {
     const { original, installed, handler, record } = plan(paths);
     if (mode === '--install') {
@@ -135,12 +135,15 @@ function run(mode, target) {
 }
 
 try {
-  const [mode, ...args] = process.argv.slice(2);
+  const raw = process.argv.slice(2);
+  const allowExternal = raw.includes('--allow-external');
+  const filtered = raw.filter(arg => arg !== '--allow-external');
+  const [mode, ...args] = filtered;
   const target = args.length === 2 && args[0] === '--plugin-dir' ? args[1] : args.length === 1 ? args[0] : null;
   if (!['--dry-run', '--install', '--rollback', '--verify'].includes(mode) || !target) {
-    throw new Error('Usage: install-ext.mjs (--dry-run|--install|--verify|--rollback) --plugin-dir PATH');
+    throw new Error('Usage: install-ext.mjs (--dry-run|--install|--verify|--rollback) --plugin-dir PATH [--allow-external]');
   }
-  console.log(JSON.stringify(run(mode, target)));
+  console.log(JSON.stringify(run(mode, target, allowExternal)));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

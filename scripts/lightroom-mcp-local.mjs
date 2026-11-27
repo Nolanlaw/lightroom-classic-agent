@@ -1,15 +1,19 @@
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
-import { StdioClientTransport } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
-import { Server } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/server/index.js';
-import { StdioServerTransport } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema, McpError, ErrorCode } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/types.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { CallToolRequestSchema, ListToolsRequestSchema, McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { lightroomRecipes } from './mcp/lightroom-recipes.mjs';
 
-const entry = fileURLToPath(new URL('../runtime/lightroom/node/node_modules/@mskalski/lightroom-mcp/dist/index.js', import.meta.url));
+const standaloneEntry = fileURLToPath(new URL('../node_modules/@mskalski/lightroom-mcp/dist/index.js', import.meta.url));
+const monorepoEntry = fileURLToPath(new URL('../runtime/lightroom/node/node_modules/@mskalski/lightroom-mcp/dist/index.js', import.meta.url));
+const entry = existsSync(standaloneEntry) ? standaloneEntry : monorepoEntry;
 const defaultState = fileURLToPath(new URL('../runtime/lightroom/state', import.meta.url));
-const upstreamCwd = fileURLToPath(new URL('../runtime/lightroom/node', import.meta.url));
+const monorepoCwd = fileURLToPath(new URL('../runtime/lightroom/node', import.meta.url));
+const upstreamCwd = existsSync(monorepoCwd) ? monorepoCwd : fileURLToPath(new URL('..', import.meta.url));
 
 function callTimeout(env) {
   const value = env.LIGHTROOM_MCP_CALL_TIMEOUT_MS ?? '360000';
@@ -33,7 +37,7 @@ export async function createLightroomServer(env = process.env) {
       env: {
         ...env,
         LIGHTROOM_MCP_TOOLSETS: env.LIGHTROOM_MCP_TOOLSETS ?? 'all',
-        LIGHTROOM_MCP_STATE_DIR: env.LIGHTROOM_MCP_STATE_DIR ?? defaultState,
+        LIGHTROOM_MCP_STATE_DIR: (() => { const d = env.LIGHTROOM_MCP_STATE_DIR ?? defaultState; mkdirSync(d, { recursive: true }); return d; })(),
       },
       stderr: 'inherit',
     });

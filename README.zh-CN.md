@@ -86,10 +86,10 @@ node scripts/setup-local.mjs --configure
 
 # （可选）先退出 Lightroom，再安装带 SHA-256 校验的 15.0 原生 Lua 扩展
 $plugin = Join-Path $env:APPDATA 'Adobe\Lightroom\Modules\LightroomMCP.lrplugin'
-node scripts/lightroom-plugin-ext/install-ext.mjs --dry-run --plugin-dir $plugin
-node scripts/lightroom-plugin-ext/install-ext.mjs --install --plugin-dir $plugin
+node scripts/lightroom-plugin-ext/install-ext.mjs --dry-run --plugin-dir $plugin --allow-external
+node scripts/lightroom-plugin-ext/install-ext.mjs --install --plugin-dir $plugin --allow-external
 # 随时一键精确回滚：
-# node scripts/lightroom-plugin-ext/install-ext.mjs --rollback --plugin-dir $plugin
+# node scripts/lightroom-plugin-ext/install-ext.mjs --rollback --plugin-dir $plugin --allow-external
 ```
 
 ### 2. 配置 MCP 客户端

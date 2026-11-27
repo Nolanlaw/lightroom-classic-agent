@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@mskalski/lightroom-mcp": "0.27.0"
+    "@mskalski/lightroom-mcp": "0.27.0",
+    "zod": "4.6.7"
   }
 }

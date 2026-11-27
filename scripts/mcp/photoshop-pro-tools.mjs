@@ -1,6 +1,6 @@
 import { constants, copyFileSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
-import { z } from '../../runtime/photoshop/node_modules/zod/index.js';
+import { z } from 'zod';
 import { assertSafeNewOutput } from '../daemon/file-guard.mjs';
 import { DaemonClient, ensureDaemonRunning, readDaemonState } from '../daemon/daemon-client.mjs';
 import { COLOR_PIPELINE_SCHEMA, ColorPipelineContract, verifyDeliveryProfile } from '../core/color-pipeline-contract.mjs';

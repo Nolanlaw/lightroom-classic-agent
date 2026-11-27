@@ -88,10 +88,10 @@ node scripts/setup-local.mjs --configure
 
 # (Optional) With Lightroom CLOSED, install the SHA-256 verified 15.0 Lua extension
 $plugin = Join-Path $env:APPDATA 'Adobe\Lightroom\Modules\LightroomMCP.lrplugin'
-node scripts/lightroom-plugin-ext/install-ext.mjs --dry-run --plugin-dir $plugin
-node scripts/lightroom-plugin-ext/install-ext.mjs --install --plugin-dir $plugin
+node scripts/lightroom-plugin-ext/install-ext.mjs --dry-run --plugin-dir $plugin --allow-external
+node scripts/lightroom-plugin-ext/install-ext.mjs --install --plugin-dir $plugin --allow-external
 # Exact SHA-256 rollback anytime:
-# node scripts/lightroom-plugin-ext/install-ext.mjs --rollback --plugin-dir $plugin
+# node scripts/lightroom-plugin-ext/install-ext.mjs --rollback --plugin-dir $plugin --allow-external
 ```
 
 ### 2. Register in Your MCP Client

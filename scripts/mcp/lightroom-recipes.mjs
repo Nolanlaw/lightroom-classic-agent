@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { z } from '../../runtime/photoshop/node_modules/zod/index.js';
+import { z } from 'zod';
 import { connectCreativeDaemon, daemonControlSchema, operationKey, runDaemonControl } from './photoshop-pro-tools.mjs';
 
 const exec = promisify(execFile);
