@@ -21,10 +21,12 @@ import os
 from pathlib import Path
 import re
 from typing import Any
+import warnings
 
 import numpy as np
 from PIL import ExifTags, Image, ImageOps
 
+CV2_IMPORT_WARNING = None
 try:
     import cv2  # type: ignore
     CV2_AVAILABLE = True
@@ -32,7 +34,8 @@ try:
     CV2_CASCADES_DIR = getattr(getattr(cv2, "data", None), "haarcascades", None)
     CV2_HAS_CASCADE = hasattr(cv2, "CascadeClassifier")
     CV2_HAS_YUNET = hasattr(cv2, "FaceDetectorYN_create")
-except Exception:
+except Exception as error:
+    CV2_IMPORT_WARNING = f"{type(error).__name__}: {error}"
     cv2 = None  # type: ignore
     CV2_AVAILABLE = False
     CV2_VERSION = None
@@ -42,6 +45,12 @@ except Exception:
 
 
 SUPPORTED_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"}
+
+
+def diagnostic(stage: str, code: str, detail: str | Exception) -> dict[str, str]:
+    if isinstance(detail, Exception):
+        detail = f"{type(detail).__name__}: {detail}"
+    return {"stage": stage, "code": code, "detail": detail}
 
 
 def safe_filename(raw: str) -> str:
@@ -57,22 +66,21 @@ def norm_win_path(p: str | None) -> str:
 def parse_timestamp_seconds(val: Any) -> float | None:
     if val is None or val == "":
         return None
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return float(val)
     text = str(val).strip()
     try:
-        return float(text)
+        seconds = float(text)
     except ValueError:
-        pass
-    exif_match = re.match(r"^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$", text)
-    if exif_match:
-        y, m, d, hh, mm, ss, frac = exif_match.groups()
-        micro = int((frac or "0").ljust(6, "0")[:6])
-        dt = datetime(int(y), int(m), int(d), int(hh), int(mm), int(ss), micro, tzinfo=timezone.utc)
-        return dt.timestamp()
+        seconds = None
+    if seconds is not None:
+        return seconds if math.isfinite(seconds) else None
     try:
-        iso = text.replace("Z", "+00:00")
-        dt = datetime.fromisoformat(iso)
+        match = re.fullmatch(r"(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?", text)
+        if match:
+            y, m, d, hh, mm, ss, fraction = match.groups()
+            micro = int((fraction or "0").ljust(6, "0")[:6])
+            dt = datetime(int(y), int(m), int(d), int(hh), int(mm), int(ss), micro, tzinfo=timezone.utc)
+        else:
+            dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt.timestamp()
@@ -84,7 +92,7 @@ def parse_positive_float(val: Any) -> float | None:
     if val is None:
         return None
     if isinstance(val, (int, float)) and not isinstance(val, bool):
-        return float(val) if val > 0 else None
+        return float(val) if math.isfinite(val) and val > 0 else None
     text = str(val).strip().lower()
     frac = re.search(r"(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)", text)
     if frac:
@@ -109,8 +117,14 @@ def compute_ev100(aperture: Any, shutter: Any, iso: Any) -> float | None:
         return None
 
 
-def extract_exif_dict(img: Image.Image) -> dict[str, Any]:
+def read_exif_fields(img: Image.Image, diagnostics: list[dict[str, str]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
+    raw = img.info.get("exif")
+    if isinstance(raw, bytes) and raw:
+        tiff = raw.removeprefix(b"Exif\x00\x00")
+        if len(tiff) < 8 or not tiff.startswith((b"II\x2a\x00", b"MM\x00\x2a")):
+            diagnostics.append(diagnostic("exif", "exif_parse_failed", "Invalid EXIF TIFF header"))
+            return out
     try:
         exif = img.getexif()
         if not exif:
@@ -122,8 +136,8 @@ def extract_exif_dict(img: Image.Image) -> dict[str, Any]:
                 exif_ifd = exif.get_ifd(0x8769)
                 for k, v in exif_ifd.items():
                     raw_named[tag_map.get(k, str(k))] = v
-            except Exception:
-                pass
+            except Exception as error:
+                diagnostics.append(diagnostic("exif", "exif_ifd_read_failed", error))
         if "DateTimeOriginal" in raw_named:
             out["dateTimeOriginal"] = str(raw_named["DateTimeOriginal"])
         if "Model" in raw_named:
@@ -147,9 +161,36 @@ def extract_exif_dict(img: Image.Image) -> dict[str, Any]:
             out["flash"] = int(raw_named["Flash"])
         if "WhiteBalance" in raw_named:
             out["whiteBalance"] = str(raw_named["WhiteBalance"])
-    except Exception:
-        return out
+    except Exception as error:
+        diagnostics.append(diagnostic("exif", "exif_parse_failed", error))
     return out
+
+
+def extract_exif_dict(
+    img: Image.Image, diagnostics: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    events: list[dict[str, str]] = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        fields = read_exif_fields(img, events)
+    events.extend(diagnostic("exif", "exif_parse_failed", str(item.message)) for item in caught
+                  if issubclass(item.category, UserWarning))
+    if diagnostics is not None:
+        diagnostics.extend(events)
+    else:
+        for event in events:
+            warnings.warn(f"{event['code']}: {event['detail']}", stacklevel=2)
+    return fields
+
+
+def preview_rgb(image: Image.Image, diagnostics: list[dict[str, str]]) -> np.ndarray:
+    image.load()
+    try:
+        oriented = ImageOps.exif_transpose(image)
+    except Exception as error:
+        diagnostics.append(diagnostic("exif", "exif_orientation_failed", error))
+        oriented = image
+    return np.asarray(oriented.convert("RGB"), dtype=np.uint8)
 
 
 def compute_dhash64(rgb: np.ndarray) -> int:
@@ -323,6 +364,7 @@ class OpenCvFaceEyeInspector:
         self.backend = "none"
         self.available = False
         self.reason = "opencv_unavailable"
+        self.warnings: list[dict[str, str]] = []
         self.cascades_loaded: dict[str, str] = {}
         self.yunet_model = yunet_model_path or os.environ.get("OPENCV_YUNET_MODEL")
         self.face_primary = None
@@ -347,7 +389,11 @@ class OpenCvFaceEyeInspector:
                 p = os.path.join(CV2_CASCADES_DIR, filename)
                 if not os.path.exists(p):
                     return None
-                clf = cv2.CascadeClassifier(p)
+                try:
+                    clf = cv2.CascadeClassifier(p)
+                except Exception as error:
+                    self.warnings.append(diagnostic("face_detector", "cascade_load_failed", f"{filename}: {error}"))
+                    return None
                 if clf.empty():
                     return None
                 self.cascades_loaded[filename] = p
@@ -535,21 +581,7 @@ class OpenCvFaceEyeInspector:
                     "eye_landmarks": lms,
                 })
         elif not self.available:
-            return {
-                "detector_backend": used_backend,
-                "face_detector_available": False,
-                "reason": self.reason,
-                "face_count": 0,
-                "faces": [],
-                "eye_summary": "gray_zone",
-                "gray_zone_reason": self.reason,
-                "review_labels": {
-                    "agent_review_required": True,
-                    "human_review_required": True,
-                    "inspect_crops": [],
-                    "suggested_action": "Local face model unavailable in runtime; inspect full preview manually or provide --yunet-model ONNX weights.",
-                },
-            }
+            return unavailable_eye_report(used_backend, self.reason)
         elif self.backend == "yunet_onnx":
             detector = cv2.FaceDetectorYN_create(self.yunet_model, "", (w, h), 0.6, 0.3, 5000)
             bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
@@ -762,10 +794,29 @@ class OpenCvFaceEyeInspector:
         }
 
 
+def unavailable_eye_report(backend: str, reason: str) -> dict[str, Any]:
+    return {
+        "detector_backend": backend,
+        "face_detector_available": False,
+        "reason": reason,
+        "face_count": 0,
+        "faces": [],
+        "eye_summary": "gray_zone",
+        "gray_zone_reason": reason,
+        "review_labels": {
+            "agent_review_required": True,
+            "human_review_required": True,
+            "inspect_crops": [],
+            "suggested_action": "Local face model unavailable in runtime; inspect full preview manually or provide --yunet-model ONNX weights.",
+        },
+    }
+
+
 def load_input_records(
     images_dir: str | None,
     metadata_json: str | None,
     manifest_json: str | None,
+    diagnostics: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     meta_by_id: dict[str, dict[str, Any]] = {}
     meta_by_path: dict[str, dict[str, Any]] = {}
@@ -789,6 +840,8 @@ def load_input_records(
         rows = raw_meta.get("photos", raw_meta) if isinstance(raw_meta, dict) else raw_meta
         if isinstance(rows, list):
             index_meta_rows(rows)
+        elif diagnostics is not None:
+            diagnostics.append(diagnostic("input", "metadata_rows_unavailable", "Expected a list of Lightroom photo metadata records"))
 
     records: list[dict[str, Any]] = []
     if manifest_json:
@@ -860,8 +913,14 @@ def run_triage(
     out_path.mkdir(parents=True, exist_ok=True)
     crops_dir = out_path / "face_crops"
 
-    records = load_input_records(images_dir, metadata_json, manifest_json)
+    environment_warnings: list[dict[str, str]] = []
+    if not CV2_AVAILABLE:
+        environment_warnings.append(diagnostic("environment", "opencv_unavailable", CV2_IMPORT_WARNING or "OpenCV did not load"))
+    records = load_input_records(images_dir, metadata_json, manifest_json, environment_warnings)
     inspector = OpenCvFaceEyeInspector(yunet_model_path=yunet_model_path, min_face_px=min_face_px)
+    environment_warnings.extend(inspector.warnings)
+    if CV2_AVAILABLE and not inspector.available:
+        environment_warnings.append(diagnostic("face_detector", "face_detector_unavailable", inspector.reason))
 
     analyzed: list[dict[str, Any]] = []
     dhashes: dict[str, int] = {}
@@ -870,33 +929,46 @@ def run_triage(
     for rec in records:
         pid = str(rec["photo_id"])
         img_path = rec.get("image_path")
-        if not img_path or not os.path.exists(img_path):
-            analyzed.append({
-                "photo_id": pid,
-                "image_path": img_path,
-                "error": "image_file_not_found",
-            })
+        photo_warnings: list[dict[str, str]] = []
+        error_code = None
+        try:
+            if not img_path:
+                raise FileNotFoundError("No image path supplied")
+            with Image.open(img_path) as im:
+                exif_fallback = extract_exif_dict(im, photo_warnings)
+                rgb = preview_rgb(im, photo_warnings)
+        except FileNotFoundError as error:
+            error_code = "image_file_not_found"
+            photo_warnings.append(diagnostic("decode", error_code, error))
+        except Exception as error:
+            error_code = "image_decode_failed"
+            photo_warnings.append(diagnostic("decode", error_code, error))
+        if error_code:
+            analyzed.append({"photo_id": pid, "image_path": img_path, "error": error_code,
+                             "warnings": photo_warnings})
             continue
-
-        with Image.open(img_path) as im:
-            exif_fallback = extract_exif_dict(im)
-            im_rgb = ImageOps.exif_transpose(im).convert("RGB")
-            rgb = np.asarray(im_rgb, dtype=np.uint8)
 
         meta = dict(exif_fallback)
         meta.update({k: v for k, v in rec.items() if v is not None})
 
-        ts = parse_timestamp_seconds(meta.get("capture_time") if meta.get("capture_time") is not None else meta.get("dateTimeOriginal"))
-        ev100 = compute_ev100(meta.get("aperture"), meta.get("shutterSpeed"), meta.get("isoSpeedRating"))
+        capture_time = meta.get("capture_time")
+        if capture_time is None:
+            capture_time = meta.get("dateTimeOriginal")
+        ts = parse_timestamp_seconds(capture_time)
+        if ts is None and capture_time not in (None, ""):
+            photo_warnings.append(diagnostic("metadata", "capture_time_invalid", str(capture_time)))
+        exposure = (meta.get("aperture"), meta.get("shutterSpeed"), meta.get("isoSpeedRating"))
+        ev100 = compute_ev100(*exposure)
+        if ev100 is None and all(value is not None for value in exposure):
+            photo_warnings.append(diagnostic("metadata", "exposure_metadata_invalid", "Could not calculate EV100"))
         metrics = compute_preview_metrics(rgb)
         dhash_val = compute_dhash64(rgb)
         hsv_sig = compute_hsv_signature(rgb)
-        eye_report = inspector.inspect_photo(
-            pid,
-            rgb,
-            crops_dir,
-            provided_face_boxes=meta.get("face_boxes"),
-        )
+        try:
+            eye_report = inspector.inspect_photo(pid, rgb, crops_dir, provided_face_boxes=meta.get("face_boxes"))
+        except Exception as error:
+            photo_warnings.append(diagnostic("face_detector", "face_inspection_failed", error))
+            eye_report = unavailable_eye_report(inspector.backend, "face_inspection_failed")
 
         dhashes[pid] = dhash_val
         hsv_sigs[pid] = hsv_sig
@@ -921,6 +993,7 @@ def run_triage(
             "exposure_anomalies": [],
             "color_anomalies": [],
             "sharpness_anomalies": [],
+            "warnings": photo_warnings,
         })
 
     valid = [a for a in analyzed if "error" not in a]
@@ -1115,6 +1188,7 @@ def run_triage(
             "opencv_has_yunet": CV2_HAS_YUNET,
             "active_face_detector_backend": inspector.backend,
             "face_detector_reason": inspector.reason,
+            "warnings": environment_warnings,
         },
         "parameters": {
             "burst_gap_seconds": burst_gap_seconds,
@@ -1129,6 +1203,8 @@ def run_triage(
         "summary": {
             "total_input_records": len(records),
             "analyzed_valid_photos": len(valid),
+            "warning_photo_count": sum(bool(photo["warnings"]) for photo in analyzed),
+            "total_warnings": len(environment_warnings) + sum(len(photo["warnings"]) for photo in analyzed),
             "shutter_burst_group_count": len(formatted_bursts),
             "same_lighting_group_count": len(same_lighting_groups),
             "duplicate_group_count": len(duplicate_groups),
@@ -1171,6 +1247,7 @@ def run_triage(
         "",
         f"- Face detector backend: `{inspector.backend}` ({inspector.reason})",
         f"- Valid photos analyzed: {report['summary']['analyzed_valid_photos']} / {report['summary']['total_input_records']}",
+        f"- Diagnostic warnings: {report['summary']['total_warnings']} ({report['summary']['warning_photo_count']} photos with warnings)",
         f"- Shutter burst groups: {report['summary']['shutter_burst_group_count']}",
         f"- Same-lighting groups: {report['summary']['same_lighting_group_count']}",
         f"- Duplicate groups: {report['summary']['duplicate_group_count']}",

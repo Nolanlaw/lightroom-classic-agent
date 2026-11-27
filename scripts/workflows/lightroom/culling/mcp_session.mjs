@@ -1,12 +1,10 @@
+import { fileURLToPath as releaseFileUrl } from 'node:url';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const DEFAULT_SDK_ESM_DIR = path.resolve(path.dirname(require.resolve('@modelcontextprotocol/sdk/client/index.js')), '../../esm');
-export const DEFAULT_SERVER_JSON = fileURLToPath(new URL('../../../../runtime/lightroom/server-edit.json', import.meta.url));
+const DEFAULT_SDK_ESM_DIR =
+  releaseFileUrl(new URL('../../../../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm', import.meta.url));
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const LONG_RUNNING_TIMEOUT_MS = 330_000;
@@ -107,7 +105,7 @@ export function extractToolPayload(result, toolName) {
 
 export class LightroomMcpSession {
   constructor({
-    serverJsonPath = DEFAULT_SERVER_JSON,
+    serverJsonPath = releaseFileUrl(new URL('../../../../lightroom-culling.config.example.json', import.meta.url)),
     sdkEsmDir,
     transportFactory = null,
     timeoutOverrideMs = null,

@@ -1,47 +1,60 @@
-# Lightroom Classic Agent
+# Lightroom Classic Agent v0.2.0
 
-Windows 本机 Lightroom Classic 工作流。已测试 Lightroom Classic 15.0，固定复用 [lightroom-mcp 0.27.0](https://github.com/Automaat/lightroom-mcp/tree/v0.27.0)。在命名的本机 Catalog 内做调整、评级、标记、蒙版、底片处理和导出。Node 通过 stdio 和回环访问插件。
+面向 **Adobe Lightroom Classic 15.0** 的专业级本机 MCP 代理与 **Creative Studio OS** 核心工作流。集成固定版 [`lightroom-mcp@0.27.0`](https://github.com/Automaat/lightroom-mcp/tree/v0.27.0)（72 工具）+ **8 个受保护本地配方工具**（共 **80 工具**）、**Lightroom 15.0 原生 Lua 扩展（9 个新端点）**、单写者主机守护进程与三层物理 DRC 验收。
 
-## 配置
+## 实机验收结果（Adobe Lightroom Classic 15.0）
+
+- **隔离真机全量重开 E2E（`scripts/spikes/live-e2e-lightroom.mjs`）**：在独立端口与全新隔离 `.lrcat` 目录上实测真实 Canon EOS 450D `.cr2` RAW，全链路跑通：
+  1. 空目录校验与 RAW 导入、完整显影参数读回
+  2. 5 项 Lightroom 15.0 Lua 扩展实机执行：`ai_reflection_removal`（`goToRemove()` 后读回 `isSupported=true, enabled=true, amount=100`）、`point_color_swatches`、`lens_blur_bokeh`、`export_catalog_delta_index`、`register_change_observers` 与反注册
+  3. 完整关闭 Lightroom 并重开 Catalog 核验 `count=1` 与原照片 ID 持久化
+  4. MCP stdio 执行 `lightroom_xmp_sidecar`（inspect + patch-copy）、`lightroom_hdr_and_profiles`（HDR10-PQ 契约 + XMP 读写）
+  5. 真机 `export_photos` 导出 4272×2848 JPEG 并通过 `lightroom_verify_deliverable` Layer 3 物理 DRC（`sRGB IEC61966-2.1`, `240 DPI`, `violations=[]`）
+  6. 源 RAW、模板目录与原插件文件 SHA-256 精确零变动恢复，退出零残留进程。
+
+## 核心架构与目录
+
+| 模块 | 路径 | 说明 |
+| --- | --- | --- |
+| MCP 本地入口与 8 配方 | `scripts/lightroom-mcp-local.mjs`、`scripts/mcp/lightroom-recipes.mjs` | 统一暴露 80 工具（含 XMP/ACR 保护、HDR/Profile、交付物理 DRC、选片/批同步/合成、观察者与守护进程） |
+| Lightroom 15.0 Lua 扩展 | `scripts/lightroom-plugin-ext/HandlerCreative15.lua`、`install-ext.mjs` | 去反光、除路人、点颜色色板、镜头模糊、蒙版布尔运算、增量目录索引、变更观察者及 SHA-256 精确回滚 |
+| 既有工作流 | `scripts/workflows/lightroom/` | 连拍选片（YuNet/眼部关键点）、白名单批同步、AI 降噪与蒙版、曝光融合与全景拼接 |
+| 15.0 上游补丁 | `patches/lightroom-15.0/` | 上游 0.27.0 兼容性补丁与校验清单 |
+| 单写者守护进程与内核 | `scripts/daemon/`、`scripts/core/` | SQLite WAL 账本、VRAM 仲裁器、色彩契约与 `verify_engine.py` |
+
+## 安装与配置
 
 ```powershell
+# 1. 安装 Node 与 Python 依赖
 npm ci --ignore-scripts
+python -m pip install -r requirements.txt
+
+# 2. 安装上游 Lightroom 插件并生成本地配置
 node node_modules/@mskalski/lightroom-mcp/dist/index.js install-plugin
 node scripts/setup-local.mjs --configure
-```
 
-启动 Lightroom Classic，打开准备使用的本机 Catalog。以上安装命令仅安装本地插件。让 Agent 使用生成的 `runtime/lightroom/server-edit.json` 连接。导入时使用 Windows 的原生绝对路径，如 `E:\\photos\\input.tif`，并通过搜索回读照片 ID。需要使用 15.0 的专用路线时先退出 Lightroom，再运行下列命令。
-
-```powershell
+# 3. （可选）退出 Lightroom 后安装 Lightroom 15.0 Lua 扩展（支持一键 --rollback）
 $plugin = Join-Path $env:APPDATA 'Adobe\Lightroom\Modules\LightroomMCP.lrplugin'
-node scripts/setup-local.mjs --apply-15.0 $plugin
+node scripts/lightroom-plugin-ext/install-ext.mjs --dry-run --plugin-dir $plugin
+node scripts/lightroom-plugin-ext/install-ext.mjs --install --plugin-dir $plugin
 ```
 
-安装会核对现有 0.27.0 源文件和覆盖文件的 SHA-256，使用固定的原生降噪入口，并启用通过验收的新增笔刷、脸部皮肤蒙版。其它蒙版保留上游版本判定。使用 `node scripts/setup-local.mjs --restore $plugin` 可恢复固定版插件及服务端。升级插件时请先核对宿主版本及支持范围。
+复制 [`mcp.config.example.json`](mcp.config.example.json) 或 [`codex.config.example.toml`](codex.config.example.toml)，替换本机绝对路径后注册到 MCP 客户端。如本机已有其他 `lightroom-mcp` 实例占用 `58763/58764`，可通过环境变量 `LIGHTROOM_MCP_REQUEST_PORT` / `LIGHTROOM_MCP_RESPONSE_PORT` 隔离端口。
 
-## 工作流
-
-| 任务 | 入口 |
-| --- | --- |
-| 目录、预览、原生参数和导出 | `scripts/creative-mcp.mjs` 及对应 MCP 工具 |
-| 白平衡、曝光、色调和批量处理 | `scripts/workflows/lightroom/batch_sync.mjs` |
-| 相对曝光、星级和标记 | `scripts/workflows/lightroom/delta_and_flags.mjs` |
-| AI 降噪和局部蒙版 | `scripts/workflows/lightroom/masks_and_denoise.mjs` |
-| 近重复、清晰度、人脸和眼睛辅助选片 | `culling/advanced_triage.py`、`culling/lightroom_cull_integrate.mjs` |
-| 本机曝光融合与全景拼接 | `scripts/workflows/lightroom/merge-photo-series.py` |
+## 验证命令
 
 ```powershell
-node scripts/creative-mcp.mjs runtime/lightroom/server-edit.json .\output\catalog.json
-node scripts/workflows/lightroom/masks_and_denoise.mjs --action inspect-capabilities --out .\output\inspect
-python scripts/workflows/lightroom/culling/advanced_triage.py --help
-node scripts/workflows/lightroom/culling/lightroom_cull_integrate.mjs --help
-python scripts/workflows/lightroom/merge-photo-series.py --help
+# 离线单测（不启动 Lightroom）
+node --test tests/test_core_kernel.mjs tests/test_creative_host_daemon.mjs tests/test_lightroom_mcp_local.mjs tests/test_phase2_pro_expansion.mjs tests/test_phase3_tail_and_pipelines.mjs
+python -m unittest tests/test_photo_triage.py tests/test_phase3_tail_and_pipelines.py
+
+# 隔离真机全量 E2E（指定隔离端口与测试 RAW）
+$env:PHASE4_LIGHTROOM_FIXTURE = 'C:\path\to\sample.cr2'
+node scripts/spikes/live-e2e-lightroom.mjs --dry-run
+node scripts/spikes/live-e2e-lightroom.mjs --out-dir ./runs/live-lrc --request-port 58973 --response-port 58974
 ```
 
-选片先从照片 ID 获得预览与素材路径，使用 `advanced_triage.py --roster-json` 写清单，再交给目录写回脚本的 `--manifest`。可用 `--dry-run` 检查变化。默认保护原有评分、旗标和源文件。需要更可靠的眼睛判断时，使用 [YuNet 模型记录](runtime/lightroom/models/yunet-source.json) 和 [MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker)。可选 Python 依赖见 `requirements.txt`。
+## 恢复与安全守则
 
-曝光融合从至少三张对齐并使用同一 ICC 配置的照片生成 16 位 TIFF。全景从有重叠的图像生成 8 位 TIFF。导入这两种 TIFF 后，可继续在 Lightroom 中编辑及导出。Adobe 的原生 HDR DNG、RAW 去鬼影和 Lightroom 自带的选片模型仍依赖相应宿主入口。 [Lightroom SDK 上游范围](https://github.com/Automaat/lightroom-mcp#what-lightrooms-plug-in-sdk-does-not-expose)
-
-## 恢复
-
-需要比较不同调整时使用虚拟副本。对原生计算超时的照片，先通过目录和蒙版检查是否生成，再决定重试。项目与目录各自备份，源照片保持原位。第三方许可见 [Third-party notices](THIRD_PARTY_NOTICES.md)。
+- **严禁强制结束正在加载插件的 Lightroom 进程**（可能导致 Lightroom 自动禁用插件）；如需卸载 15.0 扩展请使用 `install-ext.mjs --rollback`。
+- 源 RAW 与伴随 `.acr` 文件永不原地覆盖；不同调色方案请使用虚拟副本。第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

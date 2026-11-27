@@ -1,6 +1,3 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +5,23 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, "../../..");
 export const DEFAULT_SERVER_JSON = path.join(REPO_ROOT, "runtime", "lightroom", "server-edit.json");
+
+const SDK_CLIENT_DIR = path.join(
+  REPO_ROOT,
+  "runtime",
+  "photoshop",
+  "node_modules",
+  "@modelcontextprotocol",
+  "sdk",
+  "dist",
+  "esm",
+  "client"
+);
+
+const { Client } = await import(new URL("./index.js", `file:///${SDK_CLIENT_DIR.replace(/\\/g, "/")}/`).href);
+const { StdioClientTransport, getDefaultEnvironment } = await import(
+  new URL("./stdio.js", `file:///${SDK_CLIENT_DIR.replace(/\\/g, "/")}/`).href
+);
 
 /**
  * Matches ACTION_TIMEOUTS_MS in installed @mskalski/lightroom-mcp v0.27.0 (dist/index.js).

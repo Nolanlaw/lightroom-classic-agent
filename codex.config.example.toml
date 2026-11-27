@@ -1,0 +1,9 @@
+[mcp_servers.creative_lightroom]
+command = "${NODE_BIN}"
+args = ["${CREATIVE_AGENT_ROOT}/scripts/lightroom-mcp-local.mjs"]
+cwd = "${CREATIVE_AGENT_ROOT}"
+enabled_tools = ["search_photos","get_selected_photos","get_photo_metadata","get_photo_preview","get_photo_previews","list_folders","list_collections","get_collection_photos","import_photos","create_virtual_copies","set_rating_and_flag","set_develop_settings","list_develop_snapshots","export_photos","list_masks","get_mask","create_mask","create_mask_batch","create_gradient_mask","update_gradient_mask","create_brush_mask","create_range_mask","set_mask_adjustments","invert_mask","combine_mask","lightroom_photo_triage","lightroom_batch_sync","lightroom_merge_photo_series","lightroom_hdr_and_profiles","lightroom_watch_and_print_handoff","lightroom_xmp_sidecar","lightroom_verify_deliverable","lightroom_daemon_control"]
+
+[mcp_servers.creative_lightroom.env]
+LIGHTROOM_MCP_TOOLSETS = "all"
+PYTHON_BIN = "${PYTHON_BIN}"

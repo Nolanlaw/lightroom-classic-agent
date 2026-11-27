@@ -1,14 +1,40 @@
 // Execute a local server from its pinned JSON specification using the installed MCP SDK.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js';
+import { StdioClientTransport } from '../runtime/photoshop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js';
 
-if (process.argv.length<4) {
-  console.error('Usage: node creative-mcp.mjs SERVER.json RESULT.json ["tool",{"param":"value"}] ...');
+function parseArgs(argv) {
+  const positionals=[];
+  let timeoutOverride;
+  for (let index=0; index<argv.length; index++) {
+    const arg=argv[index];
+    if (arg==='--timeout-ms') {
+      if (timeoutOverride!==undefined || index+1===argv.length) throw new Error('Supply one --timeout-ms value');
+      timeoutOverride=argv[++index];
+    } else {
+      positionals.push(arg);
+    }
+  }
+  const [specPath, output, ...calls]=positionals;
+  if (!specPath || !output) throw new Error('Missing server specification or result file');
+  const rawTimeout=timeoutOverride ?? process.env.CREATIVE_MCP_TOOL_TIMEOUT_MS ?? '360000';
+  const timeout=Number(rawTimeout);
+  if (!/^\d+$/.test(rawTimeout) || timeout<1 || timeout>2147483647) {
+    throw new Error('Tool timeout must be a positive integer within the Node timer range');
+  }
+  return {specPath, output, calls, timeout};
+}
+
+let args;
+try {
+  args=parseArgs(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  console.error('Usage: node creative-mcp.mjs [--timeout-ms <ms>] SERVER.json RESULT.json ["tool",{"param":"value"}] ...');
   process.exit(2);
 }
-const [, , specPath, output, ...calls]=process.argv;
+const {specPath,output,calls,timeout}=args;
 const spec=JSON.parse((await readFile(specPath,'utf8')).replace(/^\ufeff/,''));
 const transport=new StdioClientTransport({command:spec.command,args:spec.args,cwd:spec.cwd,
   env:{...process.env,...spec.env},stderr:'pipe'});
@@ -23,7 +49,7 @@ try {
   report.tools=(await client.listTools()).tools.map(x=>({name:x.name,input:x.inputSchema}));
   for(const raw of calls){
     const [name,args]=JSON.parse(raw);
-    const result=await client.callTool({name,arguments:args},undefined,{timeout:120000});
+    const result=await client.callTool({name,arguments:args},undefined,{timeout});
     const summary=[];
     for(const item of result.content ?? []) {
       if(item.type==='image'){

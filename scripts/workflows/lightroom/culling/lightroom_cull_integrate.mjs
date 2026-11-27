@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fileURLToPath as releaseFileUrl } from 'node:url';
 /**
  * Lightroom Classic Safe Culling & Private AI Metadata Staging Integrator.
  *
@@ -485,7 +486,7 @@ async function main() {
     process.exit(cli.help ? 0 : 1);
   }
   const session = new LightroomMcpSession({
-    serverJsonPath: cli['server-json'] || undefined,
+    serverJsonPath: cli['server-json'] || releaseFileUrl(new URL('../../../../lightroom-culling.config.example.json', import.meta.url)),
   });
   await session.connect();
   try {

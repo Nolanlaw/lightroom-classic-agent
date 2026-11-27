@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "creative_lightroom": {
+      "command": "${NODE_BIN}",
+      "args": [
+        "${CREATIVE_AGENT_ROOT}/scripts/lightroom-mcp-local.mjs"
+      ],
+      "cwd": "${CREATIVE_AGENT_ROOT}",
+      "env": {
+        "LIGHTROOM_MCP_TOOLSETS": "all",
+        "PYTHON_BIN": "${PYTHON_BIN}"
+      }
+    }
+  }
+}
