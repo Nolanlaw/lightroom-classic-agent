@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/badge/Release-v0.2.0-2da44e?style=flat-square)](https://github.com/Nolanlaw/lightroom-classic-agent/releases/tag/v0.2.0)
 [![Host](https://img.shields.io/badge/Lightroom%20Classic-15.0-31a8ff?style=flat-square)](https://www.adobe.com/products/photoshop-lightroom-classic.html)
 [![Live E2E](https://img.shields.io/badge/Live%20Reopen%20%2B%20Export%20DRC-16%2F16%20PASS-2da44e?style=flat-square)](#verified-real-host-benchmarks)
-[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-6e7781?style=flat-square)](LICENSE)
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 **English** · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Agent Skill](SKILL.md)
 
@@ -52,9 +52,8 @@ flowchart LR
 
 ---
 
-## Visual Demo (Pre-Public Media Slot)
+## Planned demos
 
-> _Repository is currently **Private**. Before any public release, drop 2–3 real before/after visuals or 15-second clips here:_
 > - `docs/media/demo-triage-culling.png` — Burst culling with YuNet eye-state / sharpness ranking
 > - `docs/media/demo-lrc15-reflection-masks.gif` — Lightroom 15.0 reflection removal & AI mask boolean workflow
 > - `docs/media/demo-export-drc.png` — Real RAW → catalog reopen → 4272×2848 JPEG export & ICC/DPI verification receipt
@@ -177,9 +176,10 @@ node scripts/spikes/live-e2e-lightroom.mjs --out-dir ./runs/live-lrc --request-p
 
 - [ ] Real multi-RAW portrait burst culling + batch sync ΔE convergence showcase
 - [ ] Live round-trip `Lightroom Classic ↔ Photoshop` stacking acceptance on production-size RAWs
-- [ ] One-line plugin/extension setup CLI & CI workflow prior to public release
+- [ ] One-line plugin/extension setup CLI & CI workflow
 
 ## Third-Party Notices & License
 
 - Third-party open-source dependencies (MIT) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `licenses/`.
-- Original code in this private repository is currently **All Rights Reserved** — see [LICENSE](LICENSE).
+- Copyright (c) 2026 Nolanlaw. The project’s original code and documentation are licensed under the [Apache License 2.0](LICENSE).
+- Adobe Lightroom Classic, third-party components and model weights remain subject to their own licenses.

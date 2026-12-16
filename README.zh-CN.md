@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/badge/Release-v0.2.0-2da44e?style=flat-square)](https://github.com/Nolanlaw/lightroom-classic-agent/releases/tag/v0.2.0)
 [![Host](https://img.shields.io/badge/Lightroom%20Classic-15.0-31a8ff?style=flat-square)](https://www.adobe.com/products/photoshop-lightroom-classic.html)
 [![Live E2E](https://img.shields.io/badge/实机重开%2B导出DRC-16%2F16%20全绿-2da44e?style=flat-square)](#实机基准与验证结果)
-[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-6e7781?style=flat-square)](LICENSE)
+[![Apache License 2.0](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
 [English](README.md) · **简体中文** · [更新日志](CHANGELOG.md) · [Agent Skill](SKILL.md)
 
@@ -50,9 +50,8 @@ flowchart LR
 
 ---
 
-## 视觉演示区（公开前预留）
+## 计划中的演示
 
-> 当前仓库为 **Private 私有状态**，公开前可在此放入 2–3 组实拍对比图或操作录屏：
 > - `docs/media/demo-triage-culling.png` —— 连拍智能选片（YuNet 睁闭眼 / 清晰度排序）
 > - `docs/media/demo-lrc15-reflection-masks.gif` —— Lightroom 15.0 去反光与 AI 蒙版布尔运算
 > - `docs/media/demo-export-drc.png` —— 真实 `.cr2` 导入 → 目录重开 → 4272×2848 JPEG 导出与 ICC/DPI 物理核验回执
@@ -174,4 +173,5 @@ node scripts/spikes/live-e2e-lightroom.mjs --out-dir ./runs/live-lrc --request-p
 ## 第三方声明与版权许可
 
 - 上游第三方开源组件（MIT）详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 `licenses/`。
-- 本私有仓库自研代码当前保留全部权利（**All Rights Reserved**），详见 [LICENSE](LICENSE)。
+- 本项目的原创代码和文档采用 [Apache License 2.0](LICENSE)。Copyright (c) 2026 Nolanlaw.
+- Adobe Lightroom Classic、第三方组件和模型权重遵循各自的许可条款。
